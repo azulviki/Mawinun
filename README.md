@@ -33,6 +33,24 @@ La barra de confirmación (la que se llena para empezar) se mide en **segundos**
 - `ESPERA_FINAL = 2500` → resguardo en victoria/derrota.
 - En la portada, la zona muerta del medio (`LW * 0.4` a `LW * 0.6`) no cambia el modo: solo se elige SENCILLO/COMPLEJO si la nube va bien a un lado.
 
+## Resultados y formulario (ABM)
+
+El juego ahora incluye el formulario que guarda la partida en la base del ABM.
+
+- Al terminar la partida (se acaba el tiempo o se apagan los 30 árboles) aparece el formulario: nombre, ubicación y **Guardar resultado**.
+- El **×** del formulario lo cierra sin guardar y destraba el reinicio (antes el cartel quedaba tapando la pantalla).
+- `URL_GUARDAR_PARTIDA` (arriba del todo en `sketch.js`) apunta a `http://localhost/abm_mawinun/guardar_partida.php`. Si el juego se sube a otro hosting, esa URL se cambia ahí.
+- Para revisar el formulario sin jugar una partida: abrir `index.html?formulario=1`.
+- Puntaje = cantidad de árboles apagados; duración = segundos reales jugados (sin contar las pausas por rotación de pantalla).
+
+## Cómo probarlo en la compu
+
+Copia desplegada en XAMPP: `C:\xampp\htdocs\Mawinun` (Apache + MySQL del panel de XAMPP tienen que estar encendidos).
+
+- Juego: http://localhost/Mawinun/
+- Formulario directo: http://localhost/Mawinun/?formulario=1
+- Panel con las partidas guardadas: http://localhost/abm_mawinun/
+
 ## Lluvia
 
 Todo en **segundos reales**, así cae igual a 30, 55 o 60 fps (compu y celular):

@@ -1,3 +1,14 @@
+// --- RESULTADOS PARA EL ABM (base de datos) ---
+let puntajeFinal = 0;
+let duracionFinal = 0;
+let resultadoPreparado = false;
+let resultadoGuardado = false;
+
+// Endpoint que guarda la partida (PHP del ABM en XAMPP).
+// Ruta relativa a la raíz del servidor: así funciona igual en localhost,
+// en otro puerto o en otro equipo (no hay que cambiarla al llevarse el proyecto).
+const URL_GUARDAR_PARTIDA = "/abm_mawinun/guardar_partida.php";
+
 // --- VARIABLES GLOBALES ---
 let escena = "INTRO";
 let arboles = [];
@@ -216,6 +227,9 @@ function setup() {
   // ==========================================
   // conectarWS();
 
+  // Formulario de resultados (ABM)
+  configurarFormularioResultado();
+
   crearArboles();
 }
 
@@ -249,13 +263,32 @@ async function solicitarWakeLock() {
   }
 }
 
-function touchStarted() {
+// ¿El click/touch cayó sobre el formulario de resultados?
+// Si es así no se pide pantalla completa: hay que poder escribir el nombre.
+function clickEnFormulario(evento) {
+  let x, y;
+
+  if (evento && typeof evento.clientX === "number") {
+    x = evento.clientX;
+    y = evento.clientY;
+  } else {
+    x = mouseX; // coordenadas del canvas (p5)
+    y = mouseY;
+  }
+
+  let elemento = document.elementFromPoint(x, y);
+  return !!(elemento && elemento.closest && elemento.closest("#formularioResultado"));
+}
+
+function touchStarted(evento) {
+  if (clickEnFormulario(evento)) return false; // dejar usar el formulario
   activarPantallaCompleta();
   solicitarWakeLock();
   return false;
 }
 
-function mousePressed() {
+function mousePressed(evento) {
+  if (clickEnFormulario(evento)) return; // dejar usar el formulario
   activarPantallaCompleta();
   solicitarWakeLock();
 }
@@ -487,8 +520,10 @@ function draw() {
     }
 
     if (tiempoRestante <= 0) {
+      prepararResultado();
       cambiarEscena("DERROTA");
     } else if (incendios === 0) {
+      prepararResultado();
       cambiarEscena("VICTORIA");
     }
 
@@ -620,8 +655,109 @@ function cambiarEscena(nuevaEscena) {
   manoAbierta = false;
 }
 
+// ==========================================
+// RESULTADOS (ABM): formulario al terminar la partida
+// ==========================================
+function configurarFormularioResultado() {
+  let formulario = document.getElementById("formularioResultado");
+  if (!formulario) return; // el HTML no tiene el formulario
+
+  let formularioPartida = document.getElementById("formularioPartida");
+  let cerrar = document.getElementById("cerrarFormulario");
+
+  // ?formulario=1 lo muestra al toque, para revisarlo sin jugar una partida
+  if (location.search.includes("formulario")) {
+    formulario.style.display = "block";
+  } else {
+    formulario.style.display = "none";
+  }
+
+  if (formularioPartida) {
+    formularioPartida.addEventListener("submit", enviarResultado);
+  }
+
+  // Cerrar sin guardar: no bloquea nada, el juego sigue o se puede reiniciar
+  if (cerrar) {
+    cerrar.addEventListener("click", function () {
+      resultadoGuardado = true; // destraba el reinicio
+      ocultarFormularioResultado();
+    });
+  }
+}
+
+function prepararResultado() {
+  if (resultadoPreparado) return; // se calcula una sola vez por partida
+
+  // Puntaje = árboles que quedaron apagados
+  puntajeFinal = 0;
+  for (let i = 0; i < arboles.length; i++) {
+    if (arboles[i].estado === "APAGADO") puntajeFinal++;
+  }
+
+  duracionFinal = floor((millis() - tiempoInicioJuego - tiempoAcumuladoPausa) / 1000);
+  resultadoPreparado = true;
+}
+
+function mostrarFormularioResultado() {
+  let formulario = document.getElementById("formularioResultado");
+  if (formulario) formulario.style.display = "block";
+}
+
+function ocultarFormularioResultado() {
+  let formulario = document.getElementById("formularioResultado");
+  if (formulario) formulario.style.display = "none";
+}
+
+function enviarResultado(evento) {
+  evento.preventDefault();
+
+  let jugador = document.getElementById("jugador").value;
+  let ubicacion = document.getElementById("ubicacion").value;
+  let mensaje = document.getElementById("mensajeResultado");
+  let boton = document.querySelector("#formularioPartida button[type='submit']");
+
+  // Evita mandar dos veces la misma partida si se hace doble click
+  if (boton) {
+    if (boton.disabled) return;
+    boton.disabled = true;
+  }
+  mensaje.textContent = "Guardando…";
+
+  let datos = new URLSearchParams();
+  datos.append("jugador", jugador);
+  datos.append("ubicacion", ubicacion);
+  datos.append("puntaje", puntajeFinal);
+  datos.append("duracion", duracionFinal);
+
+  fetch(URL_GUARDAR_PARTIDA, { method: "POST", body: datos })
+    .then(respuesta => respuesta.text())
+    .then(resultado => {
+      if (resultado.trim() === "OK") {
+        mensaje.textContent = "¡Resultado guardado correctamente!";
+        resultadoGuardado = true;
+        setTimeout(ocultarFormularioResultado, 1500); // se cierra solo
+      } else {
+        mensaje.textContent = "No se pudo guardar: " + resultado;
+      }
+    })
+    .catch(error => {
+      mensaje.textContent = "Error de conexión. Intentá nuevamente.";
+      console.log(error);
+    })
+    .finally(() => {
+      if (boton) boton.disabled = false;
+    });
+}
+
 function intentarReiniciar() {
+  // Al terminar la partida, primero se pide el resultado en el formulario.
+  // Si no se guardó todavía, el formulario queda a la vista (con la cruz para cerrarlo).
+  if (!resultadoGuardado) {
+    mostrarFormularioResultado();
+  }
+
   if (accionCompletada()) {
+    ocultarFormularioResultado();
     reiniciarJuego();
   }
 }
@@ -750,6 +886,17 @@ function reiniciarJuego() {
   acumuladorGotas = 0;
   manoAbierta = false;
   manoAbiertaAnterior = false;
+
+  // Resultado de la partida anterior: se limpia para la nueva
+  puntajeFinal = 0;
+  duracionFinal = 0;
+  resultadoPreparado = false;
+  resultadoGuardado = false;
+  ocultarFormularioResultado();
+  let formularioPartida = document.getElementById("formularioPartida");
+  if (formularioPartida) formularioPartida.reset();
+  let mensajeResultado = document.getElementById("mensajeResultado");
+  if (mensajeResultado) mensajeResultado.textContent = "";
 
   // Guardamos el momento exacto de inicio en milisegundos
   tiempoInicioJuego = millis();

@@ -20,6 +20,131 @@
   canvas {
     display: block;
   }
+
+  /* ==========================================
+     Formulario de resultados (ABM)
+     Estética de la portada: negro traslúcido,
+     cyan y verde, tipografía de máquina.
+     ========================================== */
+  #formularioResultado {
+    display: none;
+    position: fixed;
+    z-index: 10;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: min(92vw, 480px);
+    box-sizing: border-box;
+    padding: 34px 34px 30px;
+    background: rgba(0, 0, 0, 0.72);
+    -webkit-backdrop-filter: blur(9px);
+    backdrop-filter: blur(9px);
+    border: 2px solid #71D4DC;
+    border-radius: 18px;
+    box-shadow: 0 20px 70px rgba(0, 0, 0, 0.65), inset 0 0 40px rgba(113, 212, 220, 0.06);
+    color: #F2EDE4;
+    font-family: "Courier New", Courier, monospace;
+    text-align: center;
+  }
+
+  #formularioResultado h2 {
+    margin: 2px 0 10px;
+    font-family: inherit;
+    font-size: clamp(19px, 4.4vw, 26px);
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: #71D4DC;
+    text-shadow: 0 0 16px rgba(113, 212, 220, 0.45);
+  }
+
+  #formularioResultado p {
+    margin: 0 0 20px;
+    font-size: 13px;
+    line-height: 1.5;
+    letter-spacing: 0.04em;
+    color: #CFE3D3;
+  }
+
+  #formularioResultado input {
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
+    margin: 0 0 14px;
+    padding: 13px 15px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(113, 212, 220, 0.45);
+    border-radius: 10px;
+    color: #F2EDE4;
+    font-family: inherit;
+    font-size: 16px; /* 16px evita el zoom automático en iOS */
+    letter-spacing: 0.03em;
+  }
+
+  #formularioResultado input::placeholder {
+    color: rgba(242, 237, 228, 0.5);
+  }
+
+  #formularioResultado input:focus {
+    outline: none;
+    border-color: #50DC78;
+    box-shadow: 0 0 0 3px rgba(80, 220, 120, 0.18);
+  }
+
+  #formularioResultado button[type="submit"] {
+    width: 100%;
+    margin-top: 4px;
+    padding: 14px 20px;
+    border: none;
+    border-radius: 10px;
+    background: #50DC78;
+    color: #06210F;
+    font-family: inherit;
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: background 0.15s, transform 0.15s;
+  }
+
+  #formularioResultado button[type="submit"]:hover {
+    background: #6CE88F;
+  }
+
+  #formularioResultado button[type="submit"]:disabled {
+    opacity: 0.55;
+    cursor: default;
+    transform: none;
+  }
+
+  #mensajeResultado {
+    margin: 14px 0 0;
+    min-height: 18px;
+    font-size: 13px;
+    letter-spacing: 0.04em;
+    color: #9FE6A6;
+  }
+
+  /* Cruz para cerrar el formulario sin guardar */
+  #cerrarFormulario {
+    position: absolute;
+    top: 8px;
+    right: 10px;
+    padding: 0;
+    width: 34px;
+    height: 34px;
+    line-height: 1;
+    font-size: 24px;
+    border: none;
+    background: none;
+    color: #71D4DC;
+    cursor: pointer;
+  }
+
+  #cerrarFormulario:hover {
+    color: #F2EDE4;
+  }
 </style>
 
 <script src="libs/p5.min.js"></script>
@@ -34,6 +159,28 @@
 
 
 <body>
+
+  <!-- Formulario que aparece al terminar la partida (guarda en el ABM) -->
+  <div id="formularioResultado">
+    <button id="cerrarFormulario" title="Cerrar sin guardar">&times;</button>
+
+    <h2>¡Partida terminada!</h2>
+
+    <p>Completá tus datos para guardar el resultado.</p>
+
+    <form id="formularioPartida">
+      <input type="text" id="jugador" name="jugador"
+             placeholder="Nombre del jugador" required>
+
+      <input type="text" id="ubicacion" name="ubicacion"
+             placeholder="Ubicación" required>
+
+      <button type="submit">Guardar resultado</button>
+    </form>
+
+    <p id="mensajeResultado"></p>
+  </div>
+
   <script src="sketch.js"></script>
 </body>
 </html>
