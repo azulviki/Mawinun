@@ -32,10 +32,19 @@ let últimoTouchTime = 0;
 
 // --- VARIABLES DE DETECCIÓN DE "2 MANOS ABIERTAS" ---
 let nivelJuntarManos = 0; // de 0 a 1
-const JUNTAR_INCREMENTO = 0.08;
-const JUNTAR_DECAIMIENTO = 0.04;
+// La barra se mide en segundos (no en frames), así se siente igual a 30 o a 60 fps.
+// Antes se llenaba por frame y tardaba 0,2 s: cualquier movimiento de manos
+// disparaba el inicio sin dejar leer la portada.
+const TIEMPO_GESTO = 1.5;   // segundos de gesto sostenido para confirmar
+const TIEMPO_VACIADO = 3.0; // segundos que tarda en vaciarse si soltás (tolera parpadeos)
 
-const TIEMPO_MINIMO_PANTALLA = 1000; // 1 segundo de resguardo tras cambio de escena
+// Resguardo tras cada cambio de escena: tiempo para leer antes de poder confirmar
+const ESPERA_INTRO = 5000;  // portada: tiene 4 líneas de instrucciones
+const ESPERA_FINAL = 2500;  // victoria / derrota
+
+function esperaDeEscena() {
+  return escena === "INTRO" ? ESPERA_INTRO : ESPERA_FINAL;
+}
 
 //MODO COMPLEJO
 const PROBABILIDAD_REENCENDIDO = 0.0010; // Una vez cada pocos segundos, por árbol apagado
@@ -72,10 +81,43 @@ let imgVictoria;
 let imgDerrota;
 let imgNubeGris;
 let imgNubeAgua;
-let imgArbolApagado;
 let imgGota;
-let animacionFuego = [];
-let cantidadFotogramas = 4;
+
+// --- ESPECIES DE ÁRBOL ---
+// Cada árbol del bosque es de una especie al azar (ver crearArboles()).
+const ESPECIES = ["lenga", "radal", "cipres", "coihue", "nire"];
+let imagenesArboles = {}; // { lenga: p5.Image, ... } (imágenes ya recortadas al árbol)
+
+// La llama es UNA sola animación compartida por todas las especies:
+// assets/llamas/llama0..N.png (solo el fuego, con fondo transparente).
+let animacionLlama = [];
+let cantidadFotogramasLlama = 4;
+
+// Ajuste de la llama por especie, en fracciones del tamaño con que se dibuja
+// el árbol: x/y = esquina superior izquierda del sprite de fuego,
+// w/h = tamaño del sprite. Se calculó midiendo cada silueta.
+const AJUSTE_LLAMA = {
+  lenga:  { x: -0.02, y: 0.02, w: 1.05, h: 0.50 },
+  radal:  { x: -0.02, y: 0.02, w: 1.05, h: 0.50 },
+  coihue: { x: -0.02, y: 0.02, w: 1.05, h: 0.50 },
+  nire:   { x: -0.02, y: 0.02, w: 1.05, h: 0.50 },
+  cipres: { x: 0.00, y: -0.06, w: 1.00, h: 0.40 } // copa angosta: llama más chica
+};
+
+// --- LLUVIA (gotas) ---
+// En segundos reales (no por frame): así la lluvia cae igual a 30 o a 60 fps,
+// en la compu y en el celular. 240-360 px/s equivalen a los 4-6 px/frame
+// que se veían a 60 fps.
+const VELOCIDAD_GOTA_MIN = 240; // píxeles por segundo
+const VELOCIDAD_GOTA_MAX = 360; // píxeles por segundo
+const INTERVALO_GOTA = 0.05;    // segundos entre gotas mientras llueve
+let acumuladorGotas = 0;        // acumula el tiempo para soltar la próxima gota
+
+// Devuelve el tiempo entre frames en segundos (con tope por si hay un salto)
+function deltaTimeEnSegundos() {
+  if (!(deltaTime > 0)) return 1 / 60;
+  return min(deltaTime / 1000, 0.1);
+}
 
 // --- CONTROLES DE TECLADO ---
 let velocidadNubeTeclado = 8;
@@ -89,11 +131,16 @@ function preload() {
   imgDerrota = loadImage('assets/derrota.png');
   imgNubeGris = loadImage('assets/nube_gris.png');
   imgNubeAgua = loadImage('assets/nube_agua.png');
-  imgArbolApagado = loadImage('assets/arbol_apagado.png');
   imgGota = loadImage('assets/gota.png');
 
-  for (let i = 0; i < cantidadFotogramas; i++) {
-    animacionFuego[i] = loadImage('assets/fuego' + i + '.png');
+  // Un PNG por especie, ya recortado al árbol (sin margen transparente)
+  for (let i = 0; i < ESPECIES.length; i++) {
+    imagenesArboles[ESPECIES[i]] = loadImage('assets/arboles/' + ESPECIES[i] + '.png');
+  }
+
+  // Animación de fuego: solo las llamas, compartida por todas las especies
+  for (let i = 0; i < cantidadFotogramasLlama; i++) {
+    animacionLlama[i] = loadImage('assets/llamas/llama' + i + '.png');
   }
 }
 
@@ -238,12 +285,33 @@ function windowResized() {
 
 function crearArboles() {
   arboles = [];
+  // Mazo de especies: se reparten por igual y se mezclan al azar,
+  // así nunca sale un bosque de una sola especie.
+  let especies = sortearEspecies(cantidadArboles);
+
   for (let i = 0; i < cantidadArboles; i++) {
     let posicion = generarPosicionValida();
-    let nuevoArbol = new Arbol(posicion.x, posicion.y);
+    let nuevoArbol = new Arbol(posicion.x, posicion.y, especies[i]);
     nuevoArbol.estado = "FUEGO";
     arboles.push(nuevoArbol);
   }
+}
+
+function sortearEspecies(cantidad) {
+  let mazo = [];
+  while (mazo.length < cantidad) {
+    mazo = mazo.concat(ESPECIES);
+  }
+  mazo = mazo.slice(0, cantidad);
+
+  // Mezcla Fisher-Yates
+  for (let i = mazo.length - 1; i > 0; i--) {
+    let j = floor(random(i + 1));
+    let aux = mazo[i];
+    mazo[i] = mazo[j];
+    mazo[j] = aux;
+  }
+  return mazo;
 }
 
 function generarPosicionValida() {
@@ -499,12 +567,13 @@ function onHandResults(results) {
 
 function actualizarBarraProgreso() {
   let juntandoPorTeclado = keyIsDown(DOWN_ARROW);
-  let tiempoSuficiente = (millis() - tiempoInicioEscena > TIEMPO_MINIMO_PANTALLA);
+  let tiempoSuficiente = (millis() - tiempoInicioEscena > esperaDeEscena());
+  let dt = deltaTimeEnSegundos();
 
   if ((estadoDosManosAbiertas || juntandoPorTeclado) && tiempoSuficiente) {
-    nivelJuntarManos = min(1, nivelJuntarManos + JUNTAR_INCREMENTO);
+    nivelJuntarManos = min(1, nivelJuntarManos + dt / TIEMPO_GESTO);
   } else {
-    nivelJuntarManos = max(0, nivelJuntarManos - JUNTAR_DECAIMIENTO);
+    nivelJuntarManos = max(0, nivelJuntarManos - dt / TIEMPO_VACIADO);
   }
 }
 
@@ -521,7 +590,7 @@ function actualizarControlesTeclado() {
 }
 
 function accionCompletada() {
-  return (millis() - tiempoInicioEscena > TIEMPO_MINIMO_PANTALLA) && nivelJuntarManos >= 0.95;
+  return (millis() - tiempoInicioEscena > esperaDeEscena()) && nivelJuntarManos >= 0.95;
 }
 
 function dibujarBarraProgreso(x, y, w, h) {
@@ -529,6 +598,15 @@ function dibujarBarraProgreso(x, y, w, h) {
   noStroke();
   fill(255, 255, 255, 50);
   rect(x, y, w, h, h / 2);
+
+  // Mientras corre el tiempo de lectura la barra se llena en gris tenue,
+  // así se ve que todavía falta y no parece que el juego no responde.
+  let transcurrido = constrain((millis() - tiempoInicioEscena) / esperaDeEscena(), 0, 1);
+  if (transcurrido < 1 && nivelJuntarManos <= 0) {
+    fill(255, 255, 255, 70);
+    rect(x, y, w * transcurrido, h, h / 2);
+  }
+
   fill(80, 220, 120);
   rect(x, y, w * nivelJuntarManos, h, h / 2);
   pop();
@@ -549,9 +627,12 @@ function intentarReiniciar() {
 }
 
 function dibujarBotonesModo(y) {
-  // Solo permite cambiar el modo si no se está confirmando la selección (barra en 0)
+  // Solo permite cambiar el modo si no se está confirmando la selección (barra en 0).
+  // Zona muerta en el medio: si la nube queda cerca del centro no cambia nada,
+  // así no salta de modo cada vez que la nube pasa por el medio.
   if (nivelJuntarManos <= 0) {
-    modoJuego = (nubeX < LW / 2) ? "SENCILLO" : "COMPLEJO";
+    if (nubeX < LW * 0.4) modoJuego = "SENCILLO";
+    else if (nubeX > LW * 0.6) modoJuego = "COMPLEJO";
   }
 
   push();
@@ -606,10 +687,17 @@ function actualizarJuego() {
 
   dibujarFondoHorizonte(progresoTiempo);
 
+  // Lluvia: la gota se suelta cada INTERVALO_GOTA segundos (no cada N frames),
+  // así la densidad es la misma a cualquier framerate.
+  let dt = deltaTimeEnSegundos();
   if (manoAbierta) {
-    if (frameCount % 3 === 0) {
+    acumuladorGotas += dt;
+    while (acumuladorGotas >= INTERVALO_GOTA) {
+      acumuladorGotas -= INTERVALO_GOTA;
       gotas.push(new Gota(nubeX + random(-radioNube / 2, radioNube / 2), nubeY + 20));
     }
+  } else {
+    acumuladorGotas = 0;
   }
 
   push();
@@ -622,7 +710,7 @@ function actualizarJuego() {
   pop();
 
   for (let i = gotas.length - 1; i >= 0; i--) {
-    gotas[i].actualizar();
+    gotas[i].actualizar(dt);
     gotas[i].mostrar();
     for (let j = 0; j < arboles.length; j++) {
       gotas[i].chequearColision(arboles[j]);
@@ -659,6 +747,7 @@ function pantallaFinal(imagenFinal) {
 function reiniciarJuego() {
   escena = "JUEGO";
   gotas = [];
+  acumuladorGotas = 0;
   manoAbierta = false;
   manoAbiertaAnterior = false;
 
@@ -675,10 +764,16 @@ function reiniciarJuego() {
 }
 
 class Arbol {
-  constructor(x, y) {
+  constructor(x, y, especie) {
     this.x = x;
     this.y = y;
-    this.tam = random(75, 90);
+    this.especie = especie;
+    this.img = imagenesArboles[especie];
+    this.ajusteLlama = AJUSTE_LLAMA[especie];
+
+    this.tam = random(65, 78); // alto del árbol en píxeles
+    this.ancho = (this.tam * this.img.width) / this.img.height;
+
     this.estado = "FUEGO";
     this.saludFuego = 100;
     this.desfaseAnimacion = floor(random(100));
@@ -690,11 +785,21 @@ class Arbol {
     translate(this.x, this.y);
     imageMode(CENTER);
 
+    // El árbol, en ambos estados (apagado o con fuego debajo)
+    image(this.img, 0, -this.tam / 2, this.ancho, this.tam);
+
+    // El fuego es la misma animación de llamas para todas las especies,
+    // encimada sobre la copa del árbol con el ajuste de su especie.
     if (this.estado === "FUEGO") {
-      let indiceFotograma = floor((frameCount + this.desfaseAnimacion) / 6) % cantidadFotogramas;
-      image(animacionFuego[indiceFotograma], 0, -this.tam / 2, this.tam * 0.7, this.tam);
-    } else {
-      image(imgArbolApagado, 0, -this.tam / 2, this.tam * 0.7, this.tam);
+      let a = this.ajusteLlama;
+      let anchoLlama = this.ancho * a.w;
+      let altoLlama = this.tam * a.h;
+      let indiceFotograma = floor((frameCount + this.desfaseAnimacion) / 6) % cantidadFotogramasLlama;
+
+      let xLlama = -this.ancho / 2 + a.x * this.ancho + anchoLlama / 2;
+      let yLlama = -this.tam + a.y * this.tam + altoLlama / 2;
+
+      image(animacionLlama[indiceFotograma], xLlama, yLlama, anchoLlama, altoLlama);
     }
     pop();
   }
@@ -714,10 +819,11 @@ class Gota {
   constructor(x, y) {
     this.x = x;
     this.y = y;
-    this.velY = random(7, 11);
+    // Caída en píxeles por SEGUNDO (antes eran 7-11 px por frame).
+    this.velY = random(VELOCIDAD_GOTA_MIN, VELOCIDAD_GOTA_MAX);
     this.tam = random(8, 14);
   }
-  actualizar() { this.y += this.velY; }
+  actualizar(dt) { this.y += this.velY * dt; }
 
   mostrar() {
     push();
