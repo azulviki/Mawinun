@@ -16,7 +16,7 @@ let gotas = [];
 let cantidadArboles = 30;
 let modoJuego = "SENCILLO"; // "SENCILLO" o "COMPLEJO"
 
-const DISTANCIA_MINIMA_ARBOLES = 55; // píxeles mínimos entre centros de árboles
+const DISTANCIA_MINIMA_ARBOLES = 55; //  píxeles mínimos entre centros de árboles
 const INTENTOS_MAXIMOS_POSICION = 30; // intentos antes de resignarse y colocarlo igual
 
 // Control de la Nube
