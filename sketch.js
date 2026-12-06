@@ -141,6 +141,7 @@ const PUNTOS_BONUS_POR_SEGUNDO = 60; // puntos por segundo de diferencia
 const BONUS_MAXIMO = 2500;           // techo del bonus de velocidad
 
 // Variables del resultado de la partida (se usan en la pantalla final y el ABM)
+let arbolesSalvados = 0;   // cuántos árboles quedaron apagados
 let promedioApagado = 0;   // segundos promedio que tardaste en apagar cada árbol salvado
 let bonusVelocidad = 0;    // puntos extra por haber apagado rápido
 
@@ -722,6 +723,7 @@ function prepararResultado() {
   }
 
   duracionFinal = floor(segundosJugados());
+  arbolesSalvados = salvados;
 
   // Tiempo promedio que tardaste en apagar cada árbol salvado
   promedioApagado = (salvados > 0) ? (sumaTiempos / salvados) : 0;
@@ -743,12 +745,8 @@ function mostrarFormularioResultado() {
   // Resumen de la partida dentro del cartel
   let resumen = document.getElementById("resumenPartida");
   if (resumen) {
-    let salvados = 0;
-    for (let i = 0; i < arboles.length; i++) {
-      if (arboles[i].estado === "APAGADO") salvados++;
-    }
     resumen.textContent =
-      "Salvados " + salvados + "/" + arboles.length +
+      "Salvados " + arbolesSalvados + "/" + arboles.length +
       " · promedio " + promedioApagado.toFixed(1) + " s" +
       " · puntaje " + puntajeFinal;
   }
@@ -779,6 +777,8 @@ function enviarResultado(evento) {
   datos.append("ubicacion", ubicacion);
   datos.append("puntaje", puntajeFinal);
   datos.append("duracion", duracionFinal);
+  datos.append("salvados", arbolesSalvados);
+  datos.append("total", arboles.length);
   datos.append("promedio", promedioApagado.toFixed(1));
 
   fetch(URL_GUARDAR_PARTIDA, { method: "POST", body: datos })
@@ -936,11 +936,6 @@ function pantallaFinal(imagenFinal) {
 
 // Resumen del puntaje sobre la pantalla de victoria / derrota
 function dibujarResumenPartida(y) {
-  let salvados = 0;
-  for (let i = 0; i < arboles.length; i++) {
-    if (arboles[i].estado === "APAGADO") salvados++;
-  }
-
   push();
   rectMode(CENTER);
   textAlign(CENTER, CENTER);
@@ -953,7 +948,7 @@ function dibujarResumenPartida(y) {
   fill(255, 255, 255, 225);
   textFont("Courier New");
   textSize(14);
-  text("SALVASTE " + salvados + " DE " + arboles.length + " ÁRBOLES", LW / 2, y - 24);
+  text("SALVASTE " + arbolesSalvados + " DE " + arboles.length + " ÁRBOLES", LW / 2, y - 24);
 
   fill(113, 212, 220); // cyan de la portada
   textSize(25);
@@ -976,6 +971,7 @@ function reiniciarJuego() {
   // Resultado de la partida anterior: se limpia para la nueva
   puntajeFinal = 0;
   duracionFinal = 0;
+  arbolesSalvados = 0;
   promedioApagado = 0;
   bonusVelocidad = 0;
   resultadoPreparado = false;
