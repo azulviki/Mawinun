@@ -186,6 +186,11 @@ function setup() {
 
   calcularEscala();
 
+  // El pasto se genera una sola vez: usa las medidas fijas del lienzo lógico,
+  // no depende del tamaño de la ventana. (Antes solo se generaba al cambiar
+  // de pestaña, por eso no aparecía al abrir el juego por primera vez.)
+  generarPasto();
+
   // Solicitar que la pantalla no se apague al iniciar
   solicitarWakeLock();
 
@@ -194,8 +199,6 @@ function setup() {
     if (wakeLock !== null && document.visibilityState === "visible") {
       await solicitarWakeLock();
     }
-
-    generarPasto();
   });
 
   // ==========================================
