@@ -85,9 +85,16 @@ CREATE TABLE `puntajes` (
   `puntaje` int(11) NOT NULL,
   `fecha` datetime NOT NULL DEFAULT current_timestamp(),
   `duracion` int(11) NOT NULL,
+  `promedio` decimal(5,1) NOT NULL DEFAULT 0.0,
   `ubicacion` varchar(150) NOT NULL DEFAULT '',
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+```
+
+Si ya tenés la tabla creada de antes y te falta la columna:
+
+```sql
+ALTER TABLE puntajes ADD COLUMN promedio DECIMAL(5,1) NOT NULL DEFAULT 0 AFTER duracion;
 ```
 
 ## Resumen

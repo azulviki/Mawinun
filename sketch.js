@@ -779,6 +779,7 @@ function enviarResultado(evento) {
   datos.append("ubicacion", ubicacion);
   datos.append("puntaje", puntajeFinal);
   datos.append("duracion", duracionFinal);
+  datos.append("promedio", promedioApagado.toFixed(1));
 
   fetch(URL_GUARDAR_PARTIDA, { method: "POST", body: datos })
     .then(respuesta => respuesta.text())
