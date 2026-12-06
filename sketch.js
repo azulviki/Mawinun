@@ -130,6 +130,25 @@ function deltaTimeEnSegundos() {
   return min(deltaTime / 1000, 0.1);
 }
 
+// --- PUNTAJE ---
+// Base: cada árbol salvado vale PUNTOS_POR_ARBOL.
+// Bonus de velocidad: según cuánto más rápido que TIEMPO_OBJETIVO_PROMEDIO
+// promediaste el apagado de los árboles, multiplicado por la proporción del
+// bosque que salvaste (así nunca conviene salvar pocos árboles rápido).
+const PUNTOS_POR_ARBOL = 100;
+const TIEMPO_OBJETIVO_PROMEDIO = 40; // segundos: promediar esto o más = sin bonus
+const PUNTOS_BONUS_POR_SEGUNDO = 60; // puntos por segundo de diferencia
+const BONUS_MAXIMO = 2500;           // techo del bonus de velocidad
+
+// Variables del resultado de la partida (se usan en la pantalla final y el ABM)
+let promedioApagado = 0;   // segundos promedio que tardaste en apagar cada árbol salvado
+let bonusVelocidad = 0;    // puntos extra por haber apagado rápido
+
+// Segundos jugados, sin contar las pausas por rotación de pantalla
+function segundosJugados() {
+  return (millis() - tiempoInicioJuego - tiempoAcumuladoPausa) / 1000;
+}
+
 // --- CONTROLES DE TECLADO ---
 let velocidadNubeTeclado = 8;
 
@@ -688,19 +707,51 @@ function configurarFormularioResultado() {
 function prepararResultado() {
   if (resultadoPreparado) return; // se calcula una sola vez por partida
 
-  // Puntaje = árboles que quedaron apagados
-  puntajeFinal = 0;
+  // Árboles salvados y el momento en que apagaste cada uno
+  let salvados = 0;
+  let sumaTiempos = 0;
+
   for (let i = 0; i < arboles.length; i++) {
-    if (arboles[i].estado === "APAGADO") puntajeFinal++;
+    if (arboles[i].estado === "APAGADO") {
+      salvados++;
+      // si por algún motivo no quedó registrado, se usa el tiempo total jugado
+      sumaTiempos += (arboles[i].tiempoApagado !== null)
+        ? arboles[i].tiempoApagado
+        : segundosJugados();
+    }
   }
 
-  duracionFinal = floor((millis() - tiempoInicioJuego - tiempoAcumuladoPausa) / 1000);
+  duracionFinal = floor(segundosJugados());
+
+  // Tiempo promedio que tardaste en apagar cada árbol salvado
+  promedioApagado = (salvados > 0) ? (sumaTiempos / salvados) : 0;
+
+  // Puntos: base por árbol + bonus por haber promediado menos que el objetivo,
+  // proporcional a cuánto del bosque salvaste.
+  let bonusCrudo = max(0, TIEMPO_OBJETIVO_PROMEDIO - promedioApagado) * PUNTOS_BONUS_POR_SEGUNDO;
+  bonusVelocidad = round((salvados / arboles.length) * min(bonusCrudo, BONUS_MAXIMO));
+
+  puntajeFinal = round(salvados * PUNTOS_POR_ARBOL + bonusVelocidad);
+
   resultadoPreparado = true;
 }
 
 function mostrarFormularioResultado() {
   let formulario = document.getElementById("formularioResultado");
   if (formulario) formulario.style.display = "block";
+
+  // Resumen de la partida dentro del cartel
+  let resumen = document.getElementById("resumenPartida");
+  if (resumen) {
+    let salvados = 0;
+    for (let i = 0; i < arboles.length; i++) {
+      if (arboles[i].estado === "APAGADO") salvados++;
+    }
+    resumen.textContent =
+      "Salvados " + salvados + "/" + arboles.length +
+      " · promedio " + promedioApagado.toFixed(1) + " s" +
+      " · puntaje " + puntajeFinal;
+  }
 }
 
 function ocultarFormularioResultado() {
@@ -875,9 +926,43 @@ function actualizarJuego() {
 function pantallaFinal(imagenFinal) {
   image(imagenFinal, 0, 0, LW, LH);
 
+  dibujarResumenPartida(LH * 0.105);
+
   dibujarBotonesModo(LH * 0.90);
 
   dibujarBarraProgreso(LW / 2 - 150, LH * 0.97, 300, 14);
+}
+
+// Resumen del puntaje sobre la pantalla de victoria / derrota
+function dibujarResumenPartida(y) {
+  let salvados = 0;
+  for (let i = 0; i < arboles.length; i++) {
+    if (arboles[i].estado === "APAGADO") salvados++;
+  }
+
+  push();
+  rectMode(CENTER);
+  textAlign(CENTER, CENTER);
+  noStroke();
+
+  // franja oscura para que se lea sobre cualquier fondo
+  fill(0, 0, 0, 180);
+  rect(LW / 2, y, 620, 82, 14);
+
+  fill(255, 255, 255, 225);
+  textFont("Courier New");
+  textSize(14);
+  text("SALVASTE " + salvados + " DE " + arboles.length + " ÁRBOLES", LW / 2, y - 24);
+
+  fill(113, 212, 220); // cyan de la portada
+  textSize(25);
+  text("PUNTAJE " + puntajeFinal, LW / 2, y + 2);
+
+  fill(255, 255, 255, 170);
+  textSize(12);
+  text("tiempo promedio " + promedioApagado.toFixed(1) + " s por árbol", LW / 2, y + 27);
+
+  pop();
 }
 
 function reiniciarJuego() {
@@ -890,9 +975,13 @@ function reiniciarJuego() {
   // Resultado de la partida anterior: se limpia para la nueva
   puntajeFinal = 0;
   duracionFinal = 0;
+  promedioApagado = 0;
+  bonusVelocidad = 0;
   resultadoPreparado = false;
   resultadoGuardado = false;
   ocultarFormularioResultado();
+  let resumenPartida = document.getElementById("resumenPartida");
+  if (resumenPartida) resumenPartida.textContent = "";
   let formularioPartida = document.getElementById("formularioPartida");
   if (formularioPartida) formularioPartida.reset();
   let mensajeResultado = document.getElementById("mensajeResultado");
@@ -925,6 +1014,7 @@ class Arbol {
     this.saludFuego = 100;
     this.desfaseAnimacion = floor(random(100));
     this.vecesReencendido = 0; // antes: this.seReencendio = false;
+    this.tiempoApagado = null; // segundos de partida cuando quedó a salvo
   }
 
   mostrar() {
@@ -957,6 +1047,9 @@ class Arbol {
       if (this.saludFuego <= 0) {
         this.estado = "APAGADO";
         this.saludFuego = 100;
+        // Momento (en segundos de partida) en que este árbol quedó a salvo.
+        // Si se reenciende y lo apagás de nuevo, se guarda el último.
+        this.tiempoApagado = segundosJugados();
       }
     }
   }

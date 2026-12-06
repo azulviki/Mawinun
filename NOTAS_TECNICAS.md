@@ -23,6 +23,34 @@ La barra de confirmación se mide en **segundos**, no en frames, para que se sie
 - `ESPERA_FINAL = 2500` → resguardo en victoria/derrota.
 - En la portada, la zona muerta del medio (`LW * 0.4` a `LW * 0.6`) no cambia el modo.
 
+## Puntaje
+
+Se calcula una sola vez al terminar la partida, en `prepararResultado()`.
+
+- Cada árbol apagado guarda `tiempoApagado` (segundos de partida en que quedó a salvo).
+- `promedioApagado` = promedio de esos tiempos sobre los árboles salvados.
+- Fórmula:
+
+```
+puntaje = salvados * PUNTOS_POR_ARBOL
+        + (salvados / total) * min(BONUS_MAXIMO, max(0, TIEMPO_OBJETIVO_PROMEDIO - promedioApagado) * PUNTOS_BONUS_POR_SEGUNDO)
+```
+
+Constantes (arriba del todo en `sketch.js`):
+
+| Constante | Valor | Qué hace |
+|---|---|---|
+| `PUNTOS_POR_ARBOL` | 100 | base por cada árbol salvado |
+| `TIEMPO_OBJETIVO_PROMEDIO` | 40 s | promedio a partir del cual no hay bonus |
+| `PUNTOS_BONUS_POR_SEGUNDO` | 60 | puntos por cada segundo de diferencia |
+| `BONUS_MAXIMO` | 2500 | techo del bonus |
+
+El bonus se multiplica por la proporción del bosque salvada para que nunca convenga
+salvar pocos árboles rápido: 5/30 con promedio 4 s da 860, y 30/30 con promedio 45 s da 3000.
+
+Ejemplos reales (verificados): 30/30 con promedio 12 s = 4680; 20/30 con promedio 17,5 s = 2900;
+30/30 con promedio 45 s = 3000 (sin bonus).
+
 ## Lluvia
 
 Todo en **segundos reales**, así cae igual a 30, 55 o 60 fps (compu y celular):
