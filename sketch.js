@@ -287,11 +287,18 @@ async function solicitarWakeLock() {
 }
 
 // ¿El click/touch cayó sobre el formulario de resultados?
-// Si es así no se pide pantalla completa: hay que poder escribir el nombre.
+// Si es así no se pide pantalla completa ni se cancela el toque (hay que poder escribir).
 function clickEnFormulario(evento) {
   let x, y;
 
-  if (evento && typeof evento.clientX === "number") {
+  if (evento && evento.touches && evento.touches.length > 0) {
+    // En el celular las coordenadas vienen dentro de touches[], no en el evento
+    x = evento.touches[0].clientX;
+    y = evento.touches[0].clientY;
+  } else if (evento && evento.changedTouches && evento.changedTouches.length > 0) {
+    x = evento.changedTouches[0].clientX;
+    y = evento.changedTouches[0].clientY;
+  } else if (evento && typeof evento.clientX === "number") {
     x = evento.clientX;
     y = evento.clientY;
   } else {
@@ -304,7 +311,10 @@ function clickEnFormulario(evento) {
 }
 
 function touchStarted(evento) {
-  if (clickEnFormulario(evento)) return false; // dejar usar el formulario
+  // Sobre el formulario NO se previene el toque: si se devuelve false, p5 hace
+  // preventDefault y en el celular no se puede escribir ni tocar la cruz.
+  if (clickEnFormulario(evento)) return true;
+
   activarPantallaCompleta();
   solicitarWakeLock();
   return false;
